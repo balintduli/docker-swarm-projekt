@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feladatkezelő – Docker Swarm</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; background: #f5f7fa; color: #222; }
+    h1 { margin-bottom: 8px; }
+    .sub { color: #555; margin-bottom: 24px; font-size: 0.95rem; }
+    form { display: flex; gap: 8px; margin-bottom: 20px; }
+    input[type="text"] { flex: 1; padding: 10px 12px; font-size: 1rem; border: 1px solid #ccc; border-radius: 6px; }
+    button { padding: 10px 16px; font-size: 1rem; border: none; border-radius: 6px; cursor: pointer; background: #2563eb; color: #fff; }
+    button:hover { background: #1d4ed8; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: center; justify-content: space-between; background: #fff; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .left { display: flex; align-items: center; gap: 10px; }
+    .done { text-decoration: line-through; color: #888; }
+    .del { background: #dc2626; padding: 6px 10px; font-size: 0.85rem; }
+    .del:hover { background: #b91c1c; }
+    .status { font-size: 0.85rem; color: #555; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Feladatkezelő</h1>
+  <div class="sub">Többkonténeres alkalmazás Docker Swarm környezetben</div>
+
+  <form id="task-form">
+    <input id="task-input" type="text" placeholder="Új feladat neve..." required />
+    <button type="submit">Hozzáadás</button>
+  </form>
+
+  <ul id="task-list"></ul>
+  <div class="status" id="status">Betöltés...</div>
+
+  <script>
+    const listEl = document.getElementById("task-list");
+    const formEl = document.getElementById("task-form");
+    const inputEl = document.getElementById("task-input");
+    const statusEl = document.getElementById("status");
+
+    async function loadTasks() {
+      try {
+        const res = await fetch("/api/tasks");
+        if (!res.ok) throw new Error("Hiba a lekérdezéskor");
+        const tasks = await res.json();
+        listEl.innerHTML = "";
+
+        tasks.forEach(task => {
+          const li = document.createElement("li");
+
+          const left = document.createElement("div");
+          left.className = "left";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = task.completed;
+          checkbox.addEventListener("change", () => toggleTask(task.id, checkbox.checked));
+
+          const span = document.createElement("span");
+          span.textContent = task.title;
+          if (task.completed) span.classList.add("done");
+
+          left.appendChild(checkbox);
+          left.appendChild(span);
+
+          const delBtn = document.createElement("button");
+          delBtn.textContent = "Törlés";
+          delBtn.className = "del";
+          delBtn.addEventListener("click", () => deleteTask(task.id));
+
+          li.appendChild(left);
+          li.appendChild(delBtn);
+          listEl.appendChild(li);
+        });
+
+        statusEl.textContent = `Összesen ${tasks.length} feladat.`;
+      } catch (err) {
+        statusEl.textContent = "Nem sikerült betölteni a feladatokat.";
+      }
+    }
+
+    async function toggleTask(id, completed) {
+      await fetch(`/api/tasks/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed })
+      });
+      await loadTasks();
+    }
+
+    async function deleteTask(id) {
+      await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+      await loadTasks();
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = inputEl.value.trim();
+      if (!title) return;
+
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title })
+      });
+
+      if (res.ok) {
+        inputEl.value = "";
+        await loadTasks();
+      }
+    });
+
+    loadTasks();
+  </script>
+</body>
+</html>
